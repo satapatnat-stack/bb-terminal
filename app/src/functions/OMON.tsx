@@ -1,18 +1,30 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchOptions } from "@/lib/api";
-import { fmtPrice, fmtPct, fmtVolume } from "@/lib/format";
+import { fmtPrice, fmtVolume } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
+function isEquityLikeSymbol(symbol: string) {
+  const upper = symbol.toUpperCase();
+  const normalized = upper.replace(/\//g, "").replace("=X", "");
+  const isFx = /^[A-Z]{6}$/.test(normalized) || upper.endsWith("=X");
+  const isIndex = upper.startsWith("^");
+  const isCrypto = upper.includes("-USD");
+  return !(isFx || isIndex || isCrypto);
+}
+
 export function OMON({ symbol }: { symbol: string }) {
+  const upper = symbol.toUpperCase();
+  const isEquityLike = isEquityLikeSymbol(symbol);
+
   const { data = [], isLoading, error } = useQuery({
-    queryKey: ["options", symbol], queryFn: () => fetchOptions(symbol), staleTime: 60_000,
+    queryKey: ["options", symbol],
+    queryFn: async () => (await fetchOptions(symbol)) ?? [],
+    staleTime: 60_000,
+    enabled: isEquityLike,
   });
 
-  const expirations = useMemo(
-    () => Array.from(new Set(data.map((o) => o.expiration))).sort(),
-    [data]
-  );
+  const expirations = useMemo(() => Array.from(new Set(data.map((o) => o.expiration))).sort(), [data]);
   const [exp, setExp] = useState<string | null>(null);
   const expToShow = exp ?? expirations[0];
 
@@ -22,7 +34,6 @@ export function OMON({ symbol }: { symbol: string }) {
     return data.filter((o) => o.expiration === expToShow);
   }, [data, expToShow]);
 
-  // Build strike rows with call/put side by side
   const strikes = useMemo(() => {
     const m: Record<number, { call?: typeof rows[number]; put?: typeof rows[number] }> = {};
     for (const r of rows) {
@@ -35,23 +46,34 @@ export function OMON({ symbol }: { symbol: string }) {
       .sort((a, b) => a.strike - b.strike);
   }, [rows]);
 
-  if (isLoading) return <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">Loading options…</div>;
+  if (!isEquityLike) {
+    return (
+      <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">
+        OMON is for equity options chains. No listed options chain for {upper}.
+      </div>
+    );
+  }
+
+  if (isLoading) return <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">Loading options...</div>;
   if (error) return <div className="p-4 text-term-red">{(error as Error).message}</div>;
+  if (!data.length) return <div className="p-4 text-term-red">No options found for {upper}</div>;
 
   return (
     <div className="h-full flex flex-col">
       <div className="flex items-center gap-3 h-8 px-3 border-b border-term-border bg-term-panel2 text-[11px] uppercase tracking-wider overflow-x-auto scroll-thin">
         <span className="text-term-amber shrink-0">EXP</span>
         {expirations.slice(0, 14).map((e) => (
-          <button key={e} onClick={() => setExp(e)}
-            className={cn("px-2 py-0.5 border num shrink-0",
-              e === expToShow ? "border-term-amber text-term-amber" : "border-transparent text-term-muted hover:text-term-text")}>
+          <button
+            key={e}
+            onClick={() => setExp(e)}
+            className={cn("px-2 py-0.5 border num shrink-0", e === expToShow ? "border-term-amber text-term-amber" : "border-transparent text-term-muted hover:text-term-text")}
+          >
             {e}
           </button>
         ))}
         <span className="ml-auto text-term-muted shrink-0">
           UNDERLYING <span className="text-term-heading num ml-1">{fmtPrice(underlying)}</span>
-          &nbsp;·&nbsp;{strikes.length} strikes
+          &nbsp;-&nbsp;{strikes.length} strikes
         </span>
       </div>
       <div className="flex-1 overflow-auto scroll-thin">
@@ -84,13 +106,13 @@ export function OMON({ symbol }: { symbol: string }) {
                 <tr key={strike}>
                   <td className={cn("num text-right text-term-muted", itmCall && "bg-term-amberSubtle")}>{fmtVolume(call?.open_interest)}</td>
                   <td className={cn("num text-right text-term-muted", itmCall && "bg-term-amberSubtle")}>{fmtVolume(call?.volume)}</td>
-                  <td className={cn("num text-right text-term-text", itmCall && "bg-term-amberSubtle")}>{call?.implied_volatility != null ? (call.implied_volatility * 100).toFixed(1) + "%" : "—"}</td>
+                  <td className={cn("num text-right text-term-text", itmCall && "bg-term-amberSubtle")}>{call?.implied_volatility != null ? `${(call.implied_volatility * 100).toFixed(1)}%` : "-"}</td>
                   <td className={cn("num text-right up", itmCall && "bg-term-amberSubtle")}>{fmtPrice(call?.bid)}</td>
                   <td className={cn("num text-right up", itmCall && "bg-term-amberSubtle")}>{fmtPrice(call?.ask)}</td>
                   <td className="text-center amber num font-bold">{fmtPrice(strike)}</td>
                   <td className={cn("num text-right down", itmPut && "bg-term-amberSubtle")}>{fmtPrice(put?.bid)}</td>
                   <td className={cn("num text-right down", itmPut && "bg-term-amberSubtle")}>{fmtPrice(put?.ask)}</td>
-                  <td className={cn("num text-right text-term-text", itmPut && "bg-term-amberSubtle")}>{put?.implied_volatility != null ? (put.implied_volatility * 100).toFixed(1) + "%" : "—"}</td>
+                  <td className={cn("num text-right text-term-text", itmPut && "bg-term-amberSubtle")}>{put?.implied_volatility != null ? `${(put.implied_volatility * 100).toFixed(1)}%` : "-"}</td>
                   <td className={cn("num text-right text-term-muted", itmPut && "bg-term-amberSubtle")}>{fmtVolume(put?.volume)}</td>
                   <td className={cn("num text-right text-term-muted", itmPut && "bg-term-amberSubtle")}>{fmtVolume(put?.open_interest)}</td>
                 </tr>

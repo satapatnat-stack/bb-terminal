@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchIncome } from "@/lib/api";
-import { fmtVolume, fmtPrice, fmtDate } from "@/lib/format";
+import { fmtDate, fmtPrice, fmtVolume } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
 interface Row { label: string; key: keyof import("@/lib/api").IncomeRow; money?: boolean; per?: boolean; }
+
 const ROWS: Row[] = [
   { label: "Total Revenue", key: "total_revenue", money: true },
   { label: "Cost of Revenue", key: "cost_of_revenue", money: true },
@@ -17,13 +18,35 @@ const ROWS: Row[] = [
   { label: "EPS Diluted", key: "diluted_earnings_per_share", per: true },
 ];
 
+function isEquityLikeSymbol(symbol: string) {
+  const upper = symbol.toUpperCase();
+  const normalized = upper.replace(/\//g, "").replace("=X", "");
+  const isFx = /^[A-Z]{6}$/.test(normalized) || upper.endsWith("=X");
+  const isIndex = upper.startsWith("^");
+  const isCrypto = upper.includes("-USD");
+  return !(isFx || isIndex || isCrypto);
+}
+
 export function FA({ symbol }: { symbol: string }) {
+  const upper = symbol.toUpperCase();
+  const isEquityLike = isEquityLikeSymbol(symbol);
+
   const { data = [], isLoading, error } = useQuery({
-    queryKey: ["income", symbol], queryFn: () => fetchIncome(symbol),
+    queryKey: ["income", symbol],
+    queryFn: async () => (await fetchIncome(symbol)) ?? [],
+    enabled: isEquityLike,
   });
   const sorted = [...data].sort((a, b) => (a.period_ending > b.period_ending ? -1 : 1));
 
-  if (isLoading) return <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">Loading…</div>;
+  if (!isEquityLike) {
+    return (
+      <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">
+        FA is equity-focused. {upper} is not a company financials symbol.
+      </div>
+    );
+  }
+
+  if (isLoading) return <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">Loading...</div>;
   if (error) return <div className="p-4 text-term-red">{(error as Error).message}</div>;
   if (sorted.length === 0) return <div className="p-4 text-term-muted text-[11px] uppercase tracking-widest">No data.</div>;
 
@@ -37,7 +60,7 @@ export function FA({ symbol }: { symbol: string }) {
           </tr>
         </thead>
         <tbody>
-          {ROWS.map((row, i) => {
+          {ROWS.map((row) => {
             const isHighlight = ["Gross Profit", "Operating Income", "Net Income"].includes(row.label);
             return (
               <tr key={row.key}>
@@ -46,7 +69,7 @@ export function FA({ symbol }: { symbol: string }) {
                   const v = r[row.key] as number | undefined;
                   return (
                     <td key={r.period_ending} className={cn("text-right num", isHighlight && "text-term-amber font-semibold")}>
-                      {v == null ? "—" : row.per ? fmtPrice(v, 2) : fmtVolume(v)}
+                      {v == null ? "-" : row.per ? fmtPrice(v, 2) : fmtVolume(v)}
                     </td>
                   );
                 })}
@@ -55,7 +78,7 @@ export function FA({ symbol }: { symbol: string }) {
           })}
         </tbody>
       </table>
-      <div className="sub-header mt-3">SOURCE: YFINANCE VIA OPENBB · ANNUAL PERIODS</div>
+      <div className="sub-header mt-3">SOURCE: YFINANCE VIA OPENBB - ANNUAL PERIODS</div>
     </div>
   );
 }

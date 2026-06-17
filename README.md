@@ -28,6 +28,24 @@ That's it. The installer will:
 
 **Windows users:** run the command inside **WSL** (Ubuntu) or **Git Bash**.
 
+### Windows (PowerShell, no WSL)
+
+If you're running native Windows PowerShell and already cloned this repo:
+
+```powershell
+cd BB-Terminal
+.\start-windows.ps1 -OpenBrowser
+```
+
+Stop services:
+
+```powershell
+.\stop-windows.ps1
+```
+
+Default ports are API `6900` and UI `5174` (to avoid common `5173` conflicts).  
+You can override UI port: `.\start-windows.ps1 -UiPort 5173`
+
 ### Every launch after that
 
 ```bash

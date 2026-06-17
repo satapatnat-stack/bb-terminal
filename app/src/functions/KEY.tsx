@@ -1,15 +1,37 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchMetrics } from "@/lib/api";
-import { fmtPrice, fmtVolume, fmtPctFromDecimal } from "@/lib/format";
+import { fmtPctFromDecimal, fmtPrice, fmtVolume } from "@/lib/format";
 
 type Group = { title: string; rows: { label: string; val: React.ReactNode }[] };
 
+function isEquityLikeSymbol(symbol: string) {
+  const upper = symbol.toUpperCase();
+  const normalized = upper.replace(/\//g, "").replace("=X", "");
+  const isFx = /^[A-Z]{6}$/.test(normalized) || upper.endsWith("=X");
+  const isIndex = upper.startsWith("^");
+  const isCrypto = upper.includes("-USD");
+  return !(isFx || isIndex || isCrypto);
+}
+
 export function KEY({ symbol }: { symbol: string }) {
+  const upper = symbol.toUpperCase();
+  const isEquityLike = isEquityLikeSymbol(symbol);
+
   const { data: m, isLoading, error } = useQuery({
-    queryKey: ["metrics", symbol], queryFn: () => fetchMetrics(symbol),
+    queryKey: ["metrics", symbol],
+    queryFn: async () => (await fetchMetrics(symbol)) ?? null,
+    enabled: isEquityLike,
   });
 
-  if (isLoading) return <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">Loading…</div>;
+  if (!isEquityLike) {
+    return (
+      <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">
+        KEY is equity-focused. For {upper}, use GP, FXC, CURV, HEAT, and BREADTH.
+      </div>
+    );
+  }
+
+  if (isLoading) return <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">Loading...</div>;
   if (error) return <div className="p-4 text-term-red">{(error as Error).message}</div>;
   if (!m) return <div className="p-4 text-term-muted">No metrics.</div>;
 
@@ -19,11 +41,11 @@ export function KEY({ symbol }: { symbol: string }) {
       rows: [
         { label: "Market Cap", val: fmtVolume(m.market_cap) },
         { label: "Enterprise Value", val: fmtVolume(m.enterprise_value) },
-        { label: "P/E (ttm)", val: m.pe_ratio?.toFixed(2) ?? "—" },
-        { label: "P/E Forward", val: m.forward_pe?.toFixed(2) ?? "—" },
-        { label: "PEG Ratio", val: m.peg_ratio?.toFixed(2) ?? "—" },
-        { label: "EV / EBITDA", val: m.enterprise_to_ebitda?.toFixed(2) ?? "—" },
-        { label: "Price / Book", val: m.price_to_book?.toFixed(2) ?? "—" },
+        { label: "P/E (ttm)", val: m.pe_ratio?.toFixed(2) ?? "-" },
+        { label: "P/E Forward", val: m.forward_pe?.toFixed(2) ?? "-" },
+        { label: "PEG Ratio", val: m.peg_ratio?.toFixed(2) ?? "-" },
+        { label: "EV / EBITDA", val: m.enterprise_to_ebitda?.toFixed(2) ?? "-" },
+        { label: "Price / Book", val: m.price_to_book?.toFixed(2) ?? "-" },
         { label: "Book Value / Sh", val: fmtPrice(m.book_value) },
       ],
     },
@@ -47,9 +69,9 @@ export function KEY({ symbol }: { symbol: string }) {
     {
       title: "Balance Sheet",
       rows: [
-        { label: "Current Ratio", val: m.current_ratio?.toFixed(2) ?? "—" },
-        { label: "Quick Ratio", val: m.quick_ratio?.toFixed(2) ?? "—" },
-        { label: "Debt / Equity", val: m.debt_to_equity?.toFixed(2) ?? "—" },
+        { label: "Current Ratio", val: m.current_ratio?.toFixed(2) ?? "-" },
+        { label: "Quick Ratio", val: m.quick_ratio?.toFixed(2) ?? "-" },
+        { label: "Debt / Equity", val: m.debt_to_equity?.toFixed(2) ?? "-" },
       ],
     },
     {

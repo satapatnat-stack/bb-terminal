@@ -26,6 +26,8 @@ Thumbs.db
 /tmp/
 /.playwright-mcp/
 .claude/
+/home/
+/app/.npm-cache/
 
 # Local test screenshots
 /app/*.png

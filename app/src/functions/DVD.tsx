@@ -1,11 +1,24 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchDividends } from "@/lib/api";
-import { fmtPrice, fmtDate } from "@/lib/format";
+import { fmtDate, fmtPrice } from "@/lib/format";
+
+function isEquityLikeSymbol(symbol: string) {
+  const upper = symbol.toUpperCase();
+  const normalized = upper.replace(/\//g, "").replace("=X", "");
+  const isFx = /^[A-Z]{6}$/.test(normalized) || upper.endsWith("=X");
+  const isIndex = upper.startsWith("^");
+  const isCrypto = upper.includes("-USD");
+  return !(isFx || isIndex || isCrypto);
+}
 
 export function DVD({ symbol }: { symbol: string }) {
+  const upper = symbol.toUpperCase();
+  const isEquityLike = isEquityLikeSymbol(symbol);
   const { data = [], isLoading, error } = useQuery({
-    queryKey: ["dividends", symbol], queryFn: () => fetchDividends(symbol),
+    queryKey: ["dividends", symbol],
+    queryFn: () => fetchDividends(symbol),
+    enabled: isEquityLike,
   });
 
   const sorted = useMemo(() => [...data].sort((a, b) => (a.ex_dividend_date > b.ex_dividend_date ? -1 : 1)), [data]);
@@ -18,7 +31,10 @@ export function DVD({ symbol }: { symbol: string }) {
     return Object.entries(byYear).sort((a, b) => (a[0] > b[0] ? -1 : 1));
   }, [sorted]);
 
-  if (isLoading) return <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">Loading…</div>;
+  if (!isEquityLike) {
+    return <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">DVD is equity-focused. No dividend stream for {upper}.</div>;
+  }
+  if (isLoading) return <div className="p-4 text-term-muted uppercase text-[11px] tracking-widest">Loading...</div>;
   if (error) return <div className="p-4 text-term-red">{(error as Error).message}</div>;
   if (sorted.length === 0) return <div className="p-4 text-term-muted">No dividend history.</div>;
 
@@ -33,7 +49,7 @@ export function DVD({ symbol }: { symbol: string }) {
             </thead>
             <tbody>
               {sorted.map((d, i) => (
-                <tr key={d.ex_dividend_date + i}>
+                <tr key={`${d.ex_dividend_date}-${i}`}>
                   <td className="num">{fmtDate(d.ex_dividend_date)}</td>
                   <td className="num text-right text-term-amber">{fmtPrice(d.amount, 4)}</td>
                 </tr>

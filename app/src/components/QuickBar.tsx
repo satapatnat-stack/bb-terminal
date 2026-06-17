@@ -13,10 +13,18 @@ const BUTTONS: Btn[] = [
   { code: "OMON",   label: "Options" },
   { code: "NI",     label: "News" },
   { code: "MOV",    label: "Movers" },
+  { code: "HEAT",   label: "Heat" },
+  { code: "BREADTH", label: "Breadth" },
+  { code: "RVOL",   label: "RVol" },
+  { code: "FLOW",   label: "Flow" },
   { code: "WEI",    label: "Global" },
   { code: "CRYPTO", label: "Crypto" },
   { code: "FXC",    label: "FX" },
   { code: "CURV",   label: "Yields" },
+  { code: "REGIME", label: "Regime" },
+  { code: "PAIR",   label: "Pair" },
+  { code: "SCREENER", label: "Screener" },
+  { code: "ALRT",   label: "Alerts" },
   { code: "HELP",   label: "Help" },
 ];
 

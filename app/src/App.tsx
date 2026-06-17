@@ -25,6 +25,14 @@ import { OMON } from "@/functions/OMON";
 import { CURV } from "@/functions/CURV";
 import { FXC } from "@/functions/FXC";
 import { CRYPTO } from "@/functions/CRYPTO";
+import { HEAT } from "@/functions/HEAT";
+import { BREADTH } from "@/functions/BREADTH";
+import { RVOL } from "@/functions/RVOL";
+import { FLOW } from "@/functions/FLOW";
+import { REGIME } from "@/functions/REGIME";
+import { PAIR } from "@/functions/PAIR";
+import { SCREENER } from "@/functions/SCREENER";
+import { ALRT } from "@/functions/ALRT";
 
 const SCREENS: Record<string, (symbol?: string) => JSX.Element> = {
   CC: () => <CC />,
@@ -45,6 +53,14 @@ const SCREENS: Record<string, (symbol?: string) => JSX.Element> = {
   CURV: () => <CURV />,
   FXC: () => <FXC />,
   CRYPTO: () => <CRYPTO />,
+  HEAT: () => <HEAT />,
+  BREADTH: () => <BREADTH />,
+  RVOL: () => <RVOL />,
+  FLOW: () => <FLOW />,
+  REGIME: () => <REGIME />,
+  PAIR: () => <PAIR />,
+  SCREENER: () => <SCREENER />,
+  ALRT: () => <ALRT />,
 };
 
 export default function App() {

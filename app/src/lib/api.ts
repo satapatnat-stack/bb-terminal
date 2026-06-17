@@ -1,4 +1,11 @@
-const BASE = "/api/v1";
+const rawApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
+const normalizedApiBase = rawApiBase
+  ? rawApiBase.replace(/\/+$/, "")
+  : "";
+const BASE = normalizedApiBase
+  ? `${normalizedApiBase}/api/v1`
+  : "/api/v1";
+const REQUEST_TIMEOUT_MS = 15_000;
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public needsKey?: string) {
@@ -14,7 +21,22 @@ async function get<T>(
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== "") qs.set(k, String(v));
   }
-  const res = await fetch(`${BASE}${path}?${qs.toString()}`);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}?${qs.toString()}`, { signal: controller.signal });
+  } catch (err: any) {
+    clearTimeout(timeoutId);
+    if (err?.name === "AbortError") {
+      throw new ApiError(408, `Request timed out after ${Math.round(REQUEST_TIMEOUT_MS / 1000)}s`);
+    }
+    throw err;
+  }
+  clearTimeout(timeoutId);
+  if (res.status === 204) {
+    return null as T;
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = body.detail;
@@ -26,7 +48,10 @@ async function get<T>(
     if (m) needsKey = m[1];
     throw new ApiError(res.status, msg, needsKey);
   }
-  return body.results as T;
+  if (body && typeof body === "object" && "results" in body) {
+    return body.results as T;
+  }
+  return body as T;
 }
 
 // ────── Equity ──────
@@ -91,76 +116,85 @@ export interface TreasuryRow {
 // Fetchers
 export const fetchQuote = (s: string) =>
   get<Quote[] | Quote>("/equity/price/quote", { symbol: s, provider: "yfinance" })
-    .then((r) => (Array.isArray(r) ? r[0] : r));
+    .then((r) => (Array.isArray(r) ? r[0] : (r ?? null)));
 
 export const fetchHistorical = (s: string, o: { interval?: string; start_date?: string } = {}) => {
   const start = o.start_date ?? new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
   return get<Candle[]>("/equity/price/historical", {
     symbol: s, provider: "yfinance", interval: o.interval ?? "1d", start_date: start,
-  });
+  }).then((r) => (Array.isArray(r) ? r : []));
 };
 
 export const fetchNewsCompany = (s: string, limit = 30) =>
-  get<NewsItem[]>("/news/company", { symbol: s, provider: "yfinance", limit });
+  get<NewsItem[]>("/news/company", { symbol: s, provider: "yfinance", limit }).then((r) => (Array.isArray(r) ? r : []));
 
 export const fetchProfile = (s: string) =>
   get<Profile[] | Profile>("/equity/profile", { symbol: s, provider: "yfinance" })
-    .then((r) => (Array.isArray(r) ? r[0] : r));
+    .then((r) => (Array.isArray(r) ? r[0] : (r ?? null)))
+    .catch((err) => {
+      if (err instanceof ApiError) return null;
+      throw err;
+    });
 
 export const fetchIncome = (s: string) =>
   get<IncomeRow[]>("/equity/fundamental/income", {
     symbol: s, provider: "yfinance", period: "annual", limit: 5,
-  });
+  }).then((r) => (Array.isArray(r) ? r : []));
 
 export const fetchMetrics = (s: string) =>
   get<Metrics[] | Metrics>("/equity/fundamental/metrics", { symbol: s, provider: "yfinance" })
-    .then((r) => (Array.isArray(r) ? r[0] : r));
+    .then((r) => (Array.isArray(r) ? r[0] : (r ?? null)));
 
 export const fetchDividends = (s: string) =>
-  get<Dividend[]>("/equity/fundamental/dividends", { symbol: s, provider: "yfinance" });
+  get<Dividend[]>("/equity/fundamental/dividends", { symbol: s, provider: "yfinance" }).then((r) => (Array.isArray(r) ? r : []));
 
 export const fetchConsensus = (s: string) =>
   get<ConsensusEstimate[] | ConsensusEstimate>("/equity/estimates/consensus", {
     symbol: s, provider: "yfinance",
-  }).then((r) => (Array.isArray(r) ? r[0] : r));
+  }).then((r) => (Array.isArray(r) ? r[0] : (r ?? null)));
 
 export const fetchGainers = () =>
-  get<Mover[]>("/equity/discovery/gainers", { provider: "yfinance" });
+  get<Mover[]>("/equity/discovery/gainers", { provider: "yfinance" }).then((r) => (Array.isArray(r) ? r : []));
 export const fetchLosers = () =>
-  get<Mover[]>("/equity/discovery/losers", { provider: "yfinance" });
+  get<Mover[]>("/equity/discovery/losers", { provider: "yfinance" }).then((r) => (Array.isArray(r) ? r : []));
 export const fetchMostActive = () =>
-  get<Mover[]>("/equity/discovery/active", { provider: "yfinance" });
+  get<Mover[]>("/equity/discovery/active", { provider: "yfinance" }).then((r) => (Array.isArray(r) ? r : []));
 
 export const fetchOptions = (s: string) =>
-  get<OptionsRow[]>("/derivatives/options/chains", { symbol: s, provider: "yfinance" });
+  get<OptionsRow[]>("/derivatives/options/chains", { symbol: s, provider: "yfinance" })
+    .then((r) => (Array.isArray(r) ? r : []))
+    .catch((err) => {
+      if (err instanceof ApiError) return [];
+      throw err;
+    });
 
-export const fetchIndexHistorical = (s: string, days = 30) => {
+export const fetchIndexHistorical = (s: string, days = 30, interval = "1d") => {
   const start = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
   return get<Candle[]>("/index/price/historical", {
-    symbol: s, provider: "yfinance", interval: "1d", start_date: start,
-  });
+    symbol: s, provider: "yfinance", interval, start_date: start,
+  }).then((r) => (Array.isArray(r) ? r : []));
 };
 
 export const fetchTreasuryRates = (days = 30) => {
   const start = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
   return get<TreasuryRow[]>("/fixedincome/government/treasury_rates", {
     provider: "federal_reserve", start_date: start,
-  });
+  }).then((r) => (Array.isArray(r) ? r : []));
 };
 
-export const fetchFxHistorical = (pair: string, days = 30) => {
+export const fetchFxHistorical = (pair: string, days = 30, interval = "1d") => {
   const start = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
   return get<Candle[]>("/currency/price/historical", {
-    symbol: pair, provider: "yfinance", interval: "1d", start_date: start,
-  });
+    symbol: pair, provider: "yfinance", interval, start_date: start,
+  }).then((r) => (Array.isArray(r) ? r : []));
 };
 
-export const fetchCryptoHistorical = (sym: string, days = 30) => {
+export const fetchCryptoHistorical = (sym: string, days = 30, interval = "1d") => {
   const start = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
   return get<Candle[]>("/crypto/price/historical", {
-    symbol: sym, provider: "yfinance", interval: "1d", start_date: start,
-  });
+    symbol: sym, provider: "yfinance", interval, start_date: start,
+  }).then((r) => (Array.isArray(r) ? r : []));
 };
 
 export const searchSymbols = (q: string, limit = 8) =>
-  get<SearchResult[]>("/equity/search", { query: q, provider: "sec", limit, is_symbol: false });
+  get<SearchResult[]>("/equity/search", { query: q, provider: "sec", limit, is_symbol: false }).then((r) => (Array.isArray(r) ? r : []));

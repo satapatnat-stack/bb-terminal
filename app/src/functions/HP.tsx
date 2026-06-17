@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { fetchHistorical } from "@/lib/api";
+import { fetchCryptoHistorical, fetchFxHistorical, fetchHistorical, fetchIndexHistorical } from "@/lib/api";
 import { fmtPrice, fmtVolume, fmtDate, fmtPct } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
@@ -15,9 +15,19 @@ const RANGES = [
 export function HP({ symbol }: { symbol: string }) {
   const [range, setRange] = useState(RANGES[1]);
   const start = new Date(Date.now() - range.days * 864e5).toISOString().slice(0, 10);
+  const upper = symbol.toUpperCase();
+  const normalized = upper.replace(/\//g, "").replace("=X", "");
+  const isFx = /^[A-Z]{6}$/.test(normalized) || upper.endsWith("=X");
+  const isIndex = upper.startsWith("^");
+  const isCrypto = upper.includes("-USD");
   const { data = [], isLoading, error } = useQuery({
     queryKey: ["historical-table", symbol, range.label],
-    queryFn: () => fetchHistorical(symbol, { start_date: start }),
+    queryFn: () => {
+      if (isFx) return fetchFxHistorical(`${normalized}=X`, range.days, "1d");
+      if (isCrypto) return fetchCryptoHistorical(upper, range.days, "1d");
+      if (isIndex) return fetchIndexHistorical(symbol, range.days, "1d");
+      return fetchHistorical(symbol, { start_date: start });
+    },
   });
 
   const sorted = [...data].sort((a, b) => (a.date < b.date ? 1 : -1));
